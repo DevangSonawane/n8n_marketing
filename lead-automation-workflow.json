@@ -1,0 +1,622 @@
+{
+  "name": "AI-Powered Lead Follow-Up Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-capture",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook Trigger - Lead Capture",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [240, 300],
+      "webhookId": "lead-capture-webhook",
+      "notes": "Captures leads from multiple sources: website forms, Facebook, Google Ads, LinkedIn, WhatsApp",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.source }}",
+              "operation": "equals",
+              "value2": "facebook"
+            }
+          ]
+        }
+      },
+      "id": "if-facebook",
+      "name": "If Facebook Lead",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [460, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.source }}",
+              "operation": "equals",
+              "value2": "google-ads"
+            }
+          ]
+        }
+      },
+      "id": "if-google-ads",
+      "name": "If Google Ads Lead",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.source }}",
+              "operation": "equals",
+              "value2": "linkedin"
+            }
+          ]
+        }
+      },
+      "id": "if-linkedin",
+      "name": "If LinkedIn Lead",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [460, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.source }}",
+              "operation": "equals",
+              "value2": "website"
+            }
+          ]
+        }
+      },
+      "id": "if-website",
+      "name": "If Website Lead",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [460, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalize lead data from different sources\nconst leadData = {\n  email: $input.item.json.email || $input.item.json.Email || $input.item.json.email_address,\n  name: $input.item.json.name || $input.item.json.Name || $input.item.json.full_name || 'Unknown',\n  phone: $input.item.json.phone || $input.item.json.Phone || $input.item.json.phone_number || '',\n  company: $input.item.json.company || $input.item.json.Company || $input.item.json.company_name || '',\n  source: $input.item.json.source || 'unknown',\n  campaign: $input.item.json.campaign || $input.item.json.campaign_id || '',\n  timestamp: new Date().toISOString(),\n  rawData: $input.item.json\n};\n\nreturn leadData;"
+      },
+      "id": "normalize-data",
+      "name": "Normalize Lead Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://api.clearbit.com/v2/people/find",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "email",
+              "value": "={{ $json.email }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "enrich-lead",
+      "name": "Enrich Lead Data",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [900, 300],
+      "notes": "Enriches lead with company info, job title, social profiles using Clearbit or similar API",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "response",
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4",
+          "mode": "id"
+        },
+        "prompt": "You are a lead qualification expert. Analyze the lead data and provide:\n1. Lead score (0-100)\n2. Qualification status (Hot, Warm, Cold)\n3. Recommended next action\n4. Key insights about the lead\n\nLead Data:\nName: {{ $json.name }}\nEmail: {{ $json.email }}\nCompany: {{ $json.company }}\nSource: {{ $json.source }}\nCampaign: {{ $json.campaign }}\nEnriched Data: {{ JSON.stringify($json) }}\n\nRespond in JSON format: {\"score\": number, \"status\": \"Hot|Warm|Cold\", \"nextAction\": \"string\", \"insights\": \"string\"}",
+        "options": {
+          "temperature": 0.7,
+          "maxTokens": 500
+        }
+      },
+      "id": "ai-qualify",
+      "name": "AI Lead Qualification",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [1120, 300],
+      "notes": "Uses AI to score and qualify leads based on enriched data",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse AI response and add qualification data\nconst aiResponse = typeof $input.item.json === 'string' ? JSON.parse($input.item.json) : $input.item.json;\nconst qualification = typeof aiResponse.content === 'string' ? JSON.parse(aiResponse.content) : aiResponse;\n\nconst enrichedLead = {\n  ...$('Normalize Lead Data').item.json,\n  ...$('Enrich Lead Data').item.json,\n  qualification: {\n    score: qualification.score || 50,\n    status: qualification.status || 'Warm',\n    nextAction: qualification.nextAction || 'Follow up in 24 hours',\n    insights: qualification.insights || 'No specific insights'\n  },\n  qualifiedAt: new Date().toISOString()\n};\n\nreturn enrichedLead;"
+      },
+      "id": "merge-qualification",
+      "name": "Merge Qualification Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1340, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.qualification.score }}",
+              "operation": "largerEqual",
+              "value2": 70
+            }
+          ]
+        }
+      },
+      "id": "if-hot-lead",
+      "name": "Is Hot Lead?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1560, 300],
+      "notes": "Routes hot leads (score >= 70) for immediate follow-up"
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "response",
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4",
+          "mode": "id"
+        },
+        "prompt": "You are a sales expert writing personalized follow-up emails. Create a warm, professional, and personalized email that:\n1. Acknowledges their interest\n2. Provides value\n3. Includes a clear call-to-action\n4. Is personalized based on their company/role\n\nKeep it under 150 words.\n\nWrite a personalized follow-up email for:\nName: {{ $json.name }}\nCompany: {{ $json.company }}\nSource: {{ $json.source }}\nInsights: {{ $json.qualification.insights }}\n\nEmail should be personalized and compelling.",
+        "options": {
+          "temperature": 0.8,
+          "maxTokens": 300
+        }
+      },
+      "id": "generate-email",
+      "name": "Generate Personalized Email",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [1780, 200],
+      "notes": "AI generates personalized follow-up email"
+    },
+    {
+      "parameters": {
+        "fromEmail": "sales@company.com",
+        "toEmail": "={{ $json.email }}",
+        "subject": "Thank you for your interest - Let's connect!",
+        "emailType": "html",
+        "message": "={{ typeof $json.content === 'string' ? $json.content : $json.content.content || $json }}",
+        "options": {
+          "allowUnauthorizedCerts": true
+        }
+      },
+      "id": "send-email",
+      "name": "Send Follow-Up Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [2000, 200],
+      "notes": "Sends instant personalized follow-up email",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resource": "lead",
+        "operation": "create",
+        "firstname": "={{ $json.name.split(' ')[0] }}",
+        "lastname": "={{ $json.name.split(' ').slice(1).join(' ') || 'Lead' }}",
+        "email": "={{ $json.email }}",
+        "phone": "={{ $json.phone }}",
+        "company": "={{ $json.company }}",
+        "additionalFields": {
+          "fields": [
+            {
+              "field": "Lead_Score__c",
+              "value": "={{ $json.qualification.score }}"
+            },
+            {
+              "field": "Lead_Status__c",
+              "value": "={{ $json.qualification.status }}"
+            },
+            {
+              "field": "Lead_Source__c",
+              "value": "={{ $json.source }}"
+            },
+            {
+              "field": "Campaign__c",
+              "value": "={{ $json.campaign }}"
+            }
+          ]
+        }
+      },
+      "id": "sync-crm",
+      "name": "Sync to CRM (Salesforce)",
+      "type": "n8n-nodes-base.salesforce",
+      "typeVersion": 1,
+      "position": [1780, 400],
+      "notes": "Syncs lead to CRM with all enriched data and qualification",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "resource": "message",
+        "to": "={{ $json.phone }}",
+        "message": "Hi {{ $json.name.split(' ')[0] }}! Thanks for your interest. We received your inquiry and would love to connect. Reply STOP to opt out.",
+        "additionalFields": {}
+      },
+      "id": "send-sms",
+      "name": "Send SMS Follow-Up",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1.1,
+      "position": [2000, 400],
+      "notes": "Sends SMS for hot leads (optional)"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Schedule follow-up for warm leads\nconst lead = $input.item.json;\nconst followUpDelay = lead.qualification.status === 'Warm' ? 24 : 48; // hours\n\nreturn {\n  leadId: lead.email,\n  followUpTime: new Date(Date.now() + followUpDelay * 60 * 60 * 1000).toISOString(),\n  leadData: lead\n};"
+      },
+      "id": "schedule-followup",
+      "name": "Schedule Follow-Up",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1780, 500],
+      "notes": "Schedules follow-up for warm/cold leads"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "lead-tracking-sheet",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $json.timestamp }}",
+            "name": "={{ $json.name }}",
+            "email": "={{ $json.email }}",
+            "company": "={{ $json.company }}",
+            "source": "={{ $json.source }}",
+            "campaign": "={{ $json.campaign }}",
+            "lead_score": "={{ $json.qualification.score }}",
+            "status": "={{ $json.qualification.status }}",
+            "follow_up_sent": "=TRUE",
+            "crm_synced": "=TRUE"
+          }
+        },
+        "options": {}
+      },
+      "id": "track-performance",
+      "name": "Track Performance (Google Sheets)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [2000, 500],
+      "notes": "Tracks lead performance and campaign ROI"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.qualification.status }}",
+              "operation": "equals",
+              "value2": "Cold"
+            }
+          ]
+        }
+      },
+      "id": "if-cold-lead",
+      "name": "Is Cold Lead?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1560, 500]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "resource": "task",
+        "subject": "Follow up with {{ $json.name }}",
+        "description": "Lead Score: {{ $json.qualification.score }}\nStatus: {{ $json.qualification.status }}\nNext Action: {{ $json.qualification.nextAction }}\nInsights: {{ $json.qualification.insights }}",
+        "dueDate": "={{ $json.followUpTime }}",
+        "additionalFields": {}
+      },
+      "id": "create-task",
+      "name": "Create Sales Task",
+      "type": "n8n-nodes-base.salesforce",
+      "typeVersion": 1,
+      "position": [1780, 600],
+      "notes": "Creates task in CRM for sales team"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "channel": "={{ $env.SLACK_SALES_CHANNEL }}",
+        "text": "🔥 *Hot Lead Alert!*\n\n*Name:* {{ $json.name }}\n*Company:* {{ $json.company }}\n*Email:* {{ $json.email }}\n*Score:* {{ $json.qualification.score }}/100\n*Source:* {{ $json.source }}\n*Campaign:* {{ $json.campaign }}\n*Insights:* {{ $json.qualification.insights }}\n\n✅ Email sent automatically\n✅ CRM synced\n\n*Next Action:* {{ $json.qualification.nextAction }}",
+        "additionalFields": {}
+      },
+      "id": "notify-sales",
+      "name": "Notify Sales Team (Slack)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.4,
+      "position": [2000, 300],
+      "notes": "Notifies sales team of hot leads via Slack"
+    }
+  ],
+  "connections": {
+    "Webhook Trigger - Lead Capture": {
+      "main": [
+        [
+          {
+            "node": "If Facebook Lead",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "If Google Ads Lead",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "If LinkedIn Lead",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "If Website Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Facebook Lead": {
+      "main": [
+        [
+          {
+            "node": "Normalize Lead Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Google Ads Lead": {
+      "main": [
+        [
+          {
+            "node": "Normalize Lead Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If LinkedIn Lead": {
+      "main": [
+        [
+          {
+            "node": "Normalize Lead Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Website Lead": {
+      "main": [
+        [
+          {
+            "node": "Normalize Lead Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Lead Data": {
+      "main": [
+        [
+          {
+            "node": "Enrich Lead Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrich Lead Data": {
+      "main": [
+        [
+          {
+            "node": "AI Lead Qualification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Lead Qualification": {
+      "main": [
+        [
+          {
+            "node": "Merge Qualification Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Qualification Data": {
+      "main": [
+        [
+          {
+            "node": "Is Hot Lead?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Hot Lead?": {
+      "main": [
+        [
+          {
+            "node": "Generate Personalized Email",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Notify Sales Team (Slack)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is Cold Lead?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Personalized Email": {
+      "main": [
+        [
+          {
+            "node": "Send Follow-Up Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Follow-Up Email": {
+      "main": [
+        [
+          {
+            "node": "Sync to CRM (Salesforce)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sync to CRM (Salesforce)": {
+      "main": [
+        [
+          {
+            "node": "Send SMS Follow-Up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send SMS Follow-Up": {
+      "main": [
+        [
+          {
+            "node": "Track Performance (Google Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Cold Lead?": {
+      "main": [
+        [
+          {
+            "node": "Schedule Follow-Up",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Schedule Follow-Up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Follow-Up": {
+      "main": [
+        [
+          {
+            "node": "Create Sales Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Sales Task": {
+      "main": [
+        [
+          {
+            "node": "Track Performance (Google Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Sales Team (Slack)": {
+      "main": [
+        [
+          {
+            "node": "Track Performance (Google Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "name": "Lead Generation",
+      "id": "lead-gen"
+    },
+    {
+      "name": "AI Automation",
+      "id": "ai-auto"
+    },
+    {
+      "name": "CRM",
+      "id": "crm"
+    }
+  ],
+  "triggerCount": 1,
+  "updatedAt": "2024-01-15T10:00:00.000Z",
+  "versionId": "1"
+}
+

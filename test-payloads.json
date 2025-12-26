@@ -1,0 +1,92 @@
+{
+  "test_payloads": [
+    {
+      "description": "Facebook Lead Ad Example",
+      "payload": {
+        "email": "john.doe@example.com",
+        "name": "John Doe",
+        "phone": "+1234567890",
+        "company": "Tech Solutions Inc",
+        "source": "facebook",
+        "campaign": "Q1 2024 Facebook Campaign"
+      }
+    },
+    {
+      "description": "Google Ads Lead Example",
+      "payload": {
+        "email": "jane.smith@example.com",
+        "name": "Jane Smith",
+        "phone": "+1987654321",
+        "company": "Digital Marketing Pro",
+        "source": "google-ads",
+        "campaign": "Search Campaign - Product Launch"
+      }
+    },
+    {
+      "description": "LinkedIn Lead Gen Form Example",
+      "payload": {
+        "email": "mike.johnson@example.com",
+        "name": "Mike Johnson",
+        "phone": "+1555123456",
+        "company": "Enterprise Solutions LLC",
+        "source": "linkedin",
+        "campaign": "LinkedIn Sponsored Content - B2B"
+      }
+    },
+    {
+      "description": "Website Form Submission Example",
+      "payload": {
+        "email": "sarah.williams@example.com",
+        "name": "Sarah Williams",
+        "phone": "+1444555666",
+        "company": "StartupXYZ",
+        "source": "website",
+        "campaign": "Homepage CTA - Free Trial"
+      }
+    },
+    {
+      "description": "WhatsApp Lead Example",
+      "payload": {
+        "email": "david.brown@example.com",
+        "name": "David Brown",
+        "phone": "+1777888999",
+        "company": "Local Business Co",
+        "source": "whatsapp",
+        "campaign": "WhatsApp Business Campaign"
+      }
+    },
+    {
+      "description": "Email Lead Example",
+      "payload": {
+        "email": "emily.davis@example.com",
+        "name": "Emily Davis",
+        "phone": "+1666777888",
+        "company": "Consulting Group",
+        "source": "email",
+        "campaign": "Email Newsletter Signup"
+      }
+    },
+    {
+      "description": "Minimal Lead Data (Testing)",
+      "payload": {
+        "email": "test@example.com",
+        "name": "Test User",
+        "source": "website",
+        "campaign": "Test Campaign"
+      }
+    }
+  ],
+  "usage": {
+    "description": "Use these payloads to test your workflow",
+    "steps": [
+      "1. Start your n8n workflow",
+      "2. Click on 'Webhook Trigger - Lead Capture' node",
+      "3. Click 'Listen for Test Event'",
+      "4. Use a tool like Postman or curl to send POST request to the webhook URL",
+      "5. Send one of the test payloads above",
+      "6. Watch the workflow execute through all nodes"
+    ],
+    "curl_example": "curl -X POST https://your-n8n-instance.com/webhook/lead-capture \\\n  -H 'Content-Type: application/json' \\\n  -d '{\n    \"email\": \"john.doe@example.com\",\n    \"name\": \"John Doe\",\n    \"phone\": \"+1234567890\",\n    \"company\": \"Tech Solutions Inc\",\n    \"source\": \"facebook\",\n    \"campaign\": \"Q1 2024 Facebook Campaign\"\n  }'"
+  }
+}
+
